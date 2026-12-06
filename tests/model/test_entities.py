@@ -100,6 +100,17 @@ def test_aircraft_passenger_event() -> None:
     assert e.sort_key == (870, 2, 0)
 
 
+def test_priority_score() -> None:
+    plain = Passenger("AAA234", FareClass.ECONOMY, "DXB", "KHI", ("EK600",))
+    top = Passenger("BBB234", FareClass.BUSINESS, "DXB", "KHI", ("EK600",), True)
+    assert (plain.priority_score, top.priority_score) == (0, 180)
+    assert plain.min_connection == 60
+
+
+def test_boarding_is_a_status() -> None:
+    assert FlightStatus("boarding") is FlightStatus.BOARDING
+
+
 def test_every_event_type_has_a_priority_in_listed_order() -> None:
     ranks = [PRIORITY[t] for t in EventType]
     assert len(PRIORITY) == len(EventType) == 15

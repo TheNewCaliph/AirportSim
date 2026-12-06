@@ -64,6 +64,7 @@ class FlightStatus(Enum):
     """Where a flight is in its life cycle."""
 
     SCHEDULED = "scheduled"
+    BOARDING = "boarding"
     DELAYED = "delayed"
     CANCELLED = "cancelled"
     DEPARTED = "departed"
@@ -231,6 +232,13 @@ class Flight:
         )
 
 
+# Rebooking priority (Project Scope 5.3). M3 adds the tight-connection points,
+# which depend on the day's live times.
+BUSINESS_PRIORITY = 100
+ASSISTANCE_PRIORITY = 80
+TIGHT_CONNECTION_PRIORITY = 50
+
+
 @dataclass(slots=True)
 class Passenger:
     """One traveller and the flights they are booked on, in order.
@@ -245,6 +253,14 @@ class Passenger:
     destination: str
     itinerary: tuple[str, ...]
     special_assistance: bool = False
+    min_connection: int = 60  # minutes needed between an arrival and the next departure
+
+    @property
+    def priority_score(self) -> int:
+        """Points from class and assistance; higher is rebooked first. O(1)."""
+        business = BUSINESS_PRIORITY if self.is_business else 0
+        assistance = ASSISTANCE_PRIORITY if self.special_assistance else 0
+        return business + assistance
 
     @property
     def is_connecting(self) -> bool:
