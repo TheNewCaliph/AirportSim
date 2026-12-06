@@ -32,10 +32,25 @@ def clock(minute: int) -> str:
 
 
 class AircraftSize(Enum):
-    """Body type, which decides which gates can take the aircraft."""
+    """Size class, which decides which gates can take the aircraft."""
 
     NARROW = "narrow"
+    MID = "mid"
     WIDE = "wide"
+
+    @property
+    def rank(self) -> int:
+        """0 for narrow, 1 for mid-size, 2 for wide. O(1)."""
+        return _SIZE_RANK[self]
+
+    @property
+    def min_turn(self) -> int:
+        """Minimum minutes on the ground for this class (Project Scope 5.1). O(1)."""
+        return _MIN_TURN[self]
+
+
+_SIZE_RANK = {AircraftSize.NARROW: 0, AircraftSize.MID: 1, AircraftSize.WIDE: 2}
+_MIN_TURN = {AircraftSize.NARROW: 35, AircraftSize.MID: 50, AircraftSize.WIDE: 75}
 
 
 class Direction(Enum):
@@ -125,12 +140,29 @@ class Aircraft:
 
 @dataclass(slots=True)
 class Gate:
-    """A stand at the home airport."""
+    """A stand at the home airport.
+
+    ``max_size`` is the largest class the stand accepts. If it is not given it
+    follows ``wide_body``: wide for a wide-body stand, narrow otherwise.
+    """
 
     gate_id: str
     terminal: str
     wide_body: bool  # can take wide-body aircraft
     customs: bool  # has passport control, needed for international flights
+    remote: bool = False  # parked away from the terminal and reached by bus
+    max_size: AircraftSize | None = None
+
+    def __post_init__(self) -> None:
+        if self.max_size is None:
+            self.max_size = AircraftSize.WIDE if self.wide_body else AircraftSize.NARROW
+        if self.wide_body != (self.max_size is AircraftSize.WIDE):
+            raise ValueError(f"{self.gate_id}: wide_body does not match max_size")
+
+    def fits(self, size: AircraftSize) -> bool:
+        """Whether an aircraft of this class can use the stand. O(1)."""
+        assert self.max_size is not None  # set in __post_init__
+        return size.rank <= self.max_size.rank
 
 
 @dataclass(slots=True)

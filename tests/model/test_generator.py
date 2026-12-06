@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import pytest
 
-from aom.model.entities import Direction
+from aom.model.entities import AircraftSize, Direction
 from aom.model.generator import DayConfig, build_gates, generate_schedule
 from aom.model.state import AirportState
 
@@ -67,10 +67,31 @@ def test_departures_cluster_at_peaks(day: AirportState) -> None:
 
 def test_gates_by_terminal() -> None:
     gates = build_gates(DayConfig())
-    assert len(gates) == 22
+    assert len(gates) == 28
     assert all(not g.customs and not g.wide_body for g in gates if g.terminal == "A")
     assert all(g.customs and not g.wide_body for g in gates if g.terminal == "B")
     assert all(g.customs and g.wide_body for g in gates if g.terminal == "C")
+    for terminal in "AB":
+        sizes = [g.max_size for g in gates if g.terminal == terminal]
+        assert sizes == [AircraftSize.NARROW] * 4 + [AircraftSize.MID] * 4
+
+
+def test_remote_stands_take_any_aircraft() -> None:
+    remote = [g for g in build_gates(DayConfig()) if g.remote]
+    assert [g.gate_id for g in remote] == ["R1", "R2", "R3", "R4", "R5", "R6"]
+    assert all(g.customs and all(g.fits(size) for size in AircraftSize) for g in remote)
+    assert not any(g.remote for g in build_gates(DayConfig(remote_stands=0)))
+
+
+def test_minimum_turn_follows_size_class(day: AirportState) -> None:
+    for aircraft in day.aircraft:
+        assert aircraft.min_turn == aircraft.size.min_turn
+    assert [size.min_turn for size in AircraftSize] == [35, 50, 75]
+
+
+def test_all_three_sizes_fly() -> None:
+    sizes = [a.size for seed in SEEDS for a in generate_schedule(seed).aircraft]
+    assert all(size in sizes for size in AircraftSize)
 
 
 def test_config_changes_flight_count() -> None:
