@@ -3,11 +3,12 @@
 import pytest
 
 from aom.model.entities import (
+    PRIORITY,
     Aircraft,
     AircraftSize,
     Direction,
     Event,
-    EventKind,
+    EventType,
     FareClass,
     Flight,
     FlightStatus,
@@ -93,5 +94,31 @@ def test_aircraft_passenger_event() -> None:
     assert p.is_connecting
     assert p.is_business
     assert not p.special_assistance
-    e = Event(870, EventKind.CANCELLATION, "PK785", "storm")
-    assert e.kind is EventKind.CANCELLATION
+    e = Event(870, EventType.FLIGHT_CANCELLED, "PK785", "storm")
+    assert e.type is EventType.FLIGHT_CANCELLED
+    assert e.payload == {}
+    assert e.sort_key == (870, 2, 0)
+
+
+def test_every_event_type_has_a_priority_in_listed_order() -> None:
+    ranks = [PRIORITY[t] for t in EventType]
+    assert len(PRIORITY) == len(EventType) == 15
+    assert ranks == sorted(ranks)
+    assert PRIORITY[EventType.DEPARTURE] < PRIORITY[EventType.ARRIVAL]
+    assert max(ranks) == PRIORITY[EventType.TICK]
+
+
+def test_events_order_by_time_then_priority_then_sequence() -> None:
+    events = [
+        Event(901, EventType.DEPARTURE, "d", seq=0),
+        Event(900, EventType.TICK, "c", seq=1),
+        Event(900, EventType.ARRIVAL, "b", seq=2),
+        Event(900, EventType.ARRIVAL, "a", seq=1),
+    ]
+    assert [e.subject for e in sorted(events, key=lambda e: e.sort_key)] == ["a", "b", "c", "d"]
+
+
+def test_events_do_not_share_payloads() -> None:
+    first, second = Event(1, EventType.TICK), Event(1, EventType.TICK)
+    first.payload["x"] = 1
+    assert second.payload == {}

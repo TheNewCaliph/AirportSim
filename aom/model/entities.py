@@ -62,17 +62,49 @@ class FareClass(Enum):
     BUSINESS = "business"
 
 
-class EventKind(Enum):
-    """Things that can happen during the day. The engine (M5) orders and dispatches them."""
+class EventType(Enum):
+    """Everything that can happen during the day (Project Scope 4.4).
 
-    FLIGHT_ARRIVAL = "flight_arrival"
-    FLIGHT_DEPARTURE = "flight_departure"
-    DELAY = "delay"
-    CANCELLATION = "cancellation"
-    GATE_CHANGE = "gate_change"
+    Members are listed in tie-break order: at the same minute, an earlier
+    member runs first. See ``PRIORITY``.
+    """
+
+    SCHEDULE_LOADED = "schedule_loaded"
+    FLIGHT_CANCELLED = "flight_cancelled"
+    DEPARTURE = "departure"
+    ARRIVAL = "arrival"
     WEATHER_CHANGED = "weather_changed"
+    FLIGHT_DELAYED = "flight_delayed"
+    DELAY_PREDICTED = "delay_predicted"
+    GATE_CHANGE_REQUESTED = "gate_change_requested"
+    GATE_CONFLICT = "gate_conflict"
+    GATE_ASSIGNED = "gate_assigned"
+    GATE_CHANGED = "gate_changed"
+    PAX_REBOOKED = "pax_rebooked"
     SLOT_SHORTAGE = "slot_shortage"
+    SLOT_ALLOCATED = "slot_allocated"
     TICK = "tick"
+
+
+# Lower runs first. A departure frees its gate before an arrival claims one,
+# and TICK comes last so its snapshot sees everything that happened that minute.
+PRIORITY: dict[EventType, int] = {
+    EventType.SCHEDULE_LOADED: 1,
+    EventType.FLIGHT_CANCELLED: 2,
+    EventType.DEPARTURE: 3,
+    EventType.ARRIVAL: 4,
+    EventType.WEATHER_CHANGED: 5,
+    EventType.FLIGHT_DELAYED: 6,
+    EventType.DELAY_PREDICTED: 7,
+    EventType.GATE_CHANGE_REQUESTED: 8,
+    EventType.GATE_CONFLICT: 9,
+    EventType.GATE_ASSIGNED: 10,
+    EventType.GATE_CHANGED: 10,
+    EventType.PAX_REBOOKED: 11,
+    EventType.SLOT_SHORTAGE: 12,
+    EventType.SLOT_ALLOCATED: 13,
+    EventType.TICK: 14,
+}
 
 
 @dataclass(slots=True)
@@ -193,9 +225,25 @@ class Passenger:
 
 @dataclass(slots=True)
 class Event:
-    """Something that happens at a given minute. M5 adds the queue ordering."""
+    """Something that happens at a given minute.
+
+    ``seq`` is stamped by the engine when the event is queued, so events with
+    the same time and priority leave in the order they arrived.
+    """
 
     time: int
-    kind: EventKind
-    subject: str = ""  # usually a flight id
+    type: EventType
+    subject: str = ""  # usually a flight id, or a booking reference
     detail: str = ""  # free text for the log and dashboard
+    payload: dict[str, object] = field(default_factory=dict)  # JSON-friendly values only
+    seq: int = 0
+
+    @property
+    def priority(self) -> int:
+        """Tie-break rank of this event's type. O(1)."""
+        return PRIORITY[self.type]
+
+    @property
+    def sort_key(self) -> tuple[int, int, int]:
+        """The event queue's ordering: (time, type priority, sequence). O(1)."""
+        return (self.time, self.priority, self.seq)
