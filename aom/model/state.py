@@ -103,6 +103,14 @@ class AirportState:
         merge_sort(legs, key=lambda f: f.local_time)
         return legs
 
+    def contact_gates(self) -> DynamicArray[Gate]:
+        """Gates at the terminal, in insertion order. O(g)."""
+        return self.gates.filter(lambda g: not g.remote)
+
+    def remote_stands(self) -> DynamicArray[Gate]:
+        """Stands reached by bus, in insertion order. O(g)."""
+        return self.gates.filter(lambda g: g.remote)
+
     def arrivals(self) -> DynamicArray[Flight]:
         """Flights arriving here, in insertion order. O(f)."""
         return self.flights.filter(lambda f: f.direction is Direction.ARRIVAL)
@@ -116,6 +124,7 @@ class AirportState:
         return (
             f"{self.code} seed={self.seed}: {len(self.flights)} flights "
             f"({len(self.arrivals())} arr, {len(self.departures())} dep), "
-            f"{len(self.aircraft)} aircraft, {len(self.gates)} gates, "
+            f"{len(self.aircraft)} aircraft, {len(self.contact_gates())} gates, "
+            f"{len(self.remote_stands())} remote stands, "
             f"{len(self.passengers)} passengers"
         )

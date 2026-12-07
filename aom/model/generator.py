@@ -5,9 +5,10 @@ tests and experiments repeatable.
 
 How a day is built:
 
-1. **Gates.** Terminal A has narrow-body domestic stands, terminal B has
-   narrow-body stands with customs, terminal C has wide-body stands with
-   customs.
+1. **Gates.** Terminal A is domestic and terminal B has customs; in both, the
+   first half of the gates take narrow-bodies only and the rest also take
+   mid-size aircraft. Terminal C takes wide-bodies and has customs. Remote
+   stands take any size, with customs reached by bus.
 2. **Aircraft and rotations.** Aircraft are added one at a time, each from an
    airline's fleet, until the day has ``n_flights`` legs. Each aircraft flies a
    rotation of 2-4 legs through the home airport, alternating arrivals and
@@ -75,22 +76,23 @@ LHR = Route("LHR", 540, True)
 
 DOMESTIC = (LHE, ISB, PEW, MUX, SKT, UET, LYP)
 NARROW = AircraftSize.NARROW
+MID = AircraftSize.MID
 WIDE = AircraftSize.WIDE
 
 DEFAULT_FLEETS: tuple[FleetType, ...] = (
-    FleetType("PK", "A320", NARROW, 174, 40, 10, (*DOMESTIC, DXB, DOH, MCT, AUH), True),
+    FleetType("PK", "A320", NARROW, 174, 35, 10, (*DOMESTIC, DXB, DOH, MCT, AUH), True),
     FleetType("PK", "B777", WIDE, 330, 75, 3, (JED, RUH, LHR), True),
-    FleetType("PA", "A320", NARROW, 174, 40, 6, (*DOMESTIC, DXB, SHJ, AUH), True),
-    FleetType("PA", "A321", NARROW, 194, 45, 3, (*DOMESTIC, DXB, SHJ, JED), True),
+    FleetType("PA", "A320", NARROW, 174, 35, 6, (*DOMESTIC, DXB, SHJ, AUH), True),
+    FleetType("PA", "A321", MID, 194, 50, 3, (*DOMESTIC, DXB, SHJ, JED), True),
     FleetType("9P", "A320", NARROW, 180, 35, 6, (*DOMESTIC, MCT, SHJ), True),
-    FleetType("ER", "B737", NARROW, 189, 40, 4, (*DOMESTIC, DXB, SHJ), True),
-    FleetType("ER", "A330", WIDE, 377, 70, 1, (JED, RUH), True),
+    FleetType("ER", "B737", NARROW, 189, 35, 4, (*DOMESTIC, DXB, SHJ), True),
+    FleetType("ER", "A330", WIDE, 377, 75, 1, (JED, RUH), True),
     FleetType("EK", "B777", WIDE, 354, 75, 3, (DXB,), False),
-    FleetType("QR", "B787", WIDE, 254, 70, 2, (DOH,), False),
-    FleetType("QR", "A320", NARROW, 144, 45, 1, (DOH,), False),
-    FleetType("FZ", "B737", NARROW, 189, 40, 3, (DXB,), False),
-    FleetType("G9", "A320", NARROW, 168, 40, 2, (SHJ,), False),
-    FleetType("TK", "A330", WIDE, 289, 70, 1, (IST,), False),
+    FleetType("QR", "B787", WIDE, 254, 75, 2, (DOH,), False),
+    FleetType("QR", "A320", NARROW, 144, 35, 1, (DOH,), False),
+    FleetType("FZ", "B737", NARROW, 189, 35, 3, (DXB,), False),
+    FleetType("G9", "A320", NARROW, 168, 35, 2, (SHJ,), False),
+    FleetType("TK", "A330", WIDE, 289, 75, 1, (IST,), False),
 )
 
 # Plain dicts are fine outside aom/core: these are small constant tables, not
@@ -124,6 +126,7 @@ class DayConfig:
     gates_domestic: int = 8  # terminal A
     gates_international: int = 8  # terminal B
     gates_wide: int = 6  # terminal C
+    remote_stands: int = 6  # R1 onwards
     fleets: tuple[FleetType, ...] = DEFAULT_FLEETS
 
 
@@ -131,11 +134,28 @@ class DayConfig:
 
 
 def build_gates(config: DayConfig) -> list[Gate]:
-    """Terminal A narrow domestic, B narrow with customs, C wide with customs."""
-    gates = [Gate(f"A{i}", "A", False, False) for i in range(1, config.gates_domestic + 1)]
-    gates += [Gate(f"B{i}", "B", False, True) for i in range(1, config.gates_international + 1)]
+    """Contact gates in terminals A, B and C, then the remote stands. O(g)."""
+    gates = _narrow_terminal("A", config.gates_domestic, customs=False)
+    gates += _narrow_terminal("B", config.gates_international, customs=True)
     gates += [Gate(f"C{i}", "C", True, True) for i in range(1, config.gates_wide + 1)]
+    gates += [
+        Gate(f"R{i}", "R", True, True, remote=True) for i in range(1, config.remote_stands + 1)
+    ]
     return gates
+
+
+def _narrow_terminal(terminal: str, count: int, customs: bool) -> list[Gate]:
+    """The first half of the gates take narrow-bodies; the rest also take mid-size."""
+    return [
+        Gate(
+            f"{terminal}{i}",
+            terminal,
+            False,
+            customs,
+            max_size=NARROW if i <= count // 2 else MID,
+        )
+        for i in range(1, count + 1)
+    ]
 
 
 class _Namer:
