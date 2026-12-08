@@ -79,41 +79,77 @@ class ForwardChainer:
             raise TypeError("rules must be HornRules")
 
     def run(self) -> tuple[Fact, ...]:
-        """Return base and inferred ground facts in deterministic insertion order."""
+        """Return base and inferred ground facts in deterministic insertion order.
+
+        Facts are indexed by predicate and first argument, so a premise whose
+        first argument is already bound looks at a handful of facts instead of
+        scanning all of them. O(facts * matches) overall.
+        """
         facts = list(self._facts)
+        known = set(facts)
+        index = _Index(facts)
 
         while True:
-            round_facts = tuple(facts)
             derived: list[Fact] = []
+            seen: set[Fact] = set()
 
             for rule in self._rules:
-                for bindings in _match_body(rule.body, round_facts):
+                for bindings in _match_body(rule.body, index):
                     conclusion = _instantiate(rule.head, bindings)
-                    if conclusion not in facts and conclusion not in derived:
+                    if conclusion not in known and conclusion not in seen:
+                        seen.add(conclusion)
                         derived.append(conclusion)
 
             if not derived:
                 return tuple(facts)
             facts.extend(derived)
+            known.update(derived)
+            index.add(derived)
 
 
-def _match_body(
-    premises: tuple[Fact, ...], facts: tuple[Fact, ...]
-) -> Iterable[list[tuple[Variable, str]]]:
+class _Index:
+    """Facts grouped by predicate, and by predicate plus first argument."""
+
+    def __init__(self, facts: Iterable[Fact]) -> None:
+        self._by_predicate: dict[str, list[Fact]] = {}
+        self._by_first: dict[tuple[str, str], list[Fact]] = {}
+        self.add(facts)
+
+    def add(self, facts: Iterable[Fact]) -> None:
+        """Index new facts. O(k) for k facts."""
+        for fact in facts:
+            self._by_predicate.setdefault(fact.predicate, []).append(fact)
+            if fact.arguments and isinstance(fact.arguments[0], str):
+                self._by_first.setdefault((fact.predicate, fact.arguments[0]), []).append(fact)
+
+    def candidates(self, premise: Fact, bindings: list[tuple[Variable, str]]) -> list[Fact]:
+        """Facts that could match ``premise`` given what is already bound. O(1)."""
+        if premise.arguments:
+            first = premise.arguments[0]
+            if isinstance(first, Variable):
+                for variable, value in bindings:
+                    if variable == first:
+                        return self._by_first.get((premise.predicate, value), [])
+            else:
+                return self._by_first.get((premise.predicate, first), [])
+        return self._by_predicate.get(premise.predicate, [])
+
+
+def _match_body(premises: tuple[Fact, ...], index: _Index) -> Iterable[list[tuple[Variable, str]]]:
     """Yield bindings that satisfy every premise in order."""
 
     def match_at(
-        index: int, bindings: list[tuple[Variable, str]]
+        position: int, bindings: list[tuple[Variable, str]]
     ) -> Iterable[list[tuple[Variable, str]]]:
-        if index == len(premises):
+        if position == len(premises):
             yield bindings
             return
 
-        premise = premises[index]
-        for fact in facts:
+        premise = premises[position]
+        for fact in index.candidates(premise, bindings):
             next_bindings = _match(premise, fact, bindings)
             if next_bindings is not None:
-                yield from match_at(index + 1, next_bindings)
+                yield from match_at(position + 1, next_bindings)
 
     yield from match_at(0, [])
 
