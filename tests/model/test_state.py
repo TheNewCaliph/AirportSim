@@ -53,6 +53,24 @@ def test_rejects_duplicates_and_bad_flights() -> None:
         )
 
 
+def test_gate_sizes() -> None:
+    narrow, wide = Gate("A1", "A", False, False), Gate("C1", "C", True, True)
+    mid = Gate("A5", "A", False, False, max_size=AircraftSize.MID)
+    assert narrow.fits(AircraftSize.NARROW) and not narrow.fits(AircraftSize.MID)
+    assert mid.fits(AircraftSize.MID) and not mid.fits(AircraftSize.WIDE)
+    assert all(wide.fits(size) for size in AircraftSize)
+    with pytest.raises(ValueError, match="max_size"):
+        Gate("X1", "A", False, False, max_size=AircraftSize.WIDE)
+
+
+def test_contact_and_remote_stands() -> None:
+    s = _state()
+    s.add_gate(Gate("R1", "R", True, True, remote=True))
+    assert [g.gate_id for g in s.contact_gates()] == ["A1", "C1"]
+    assert [g.gate_id for g in s.remote_stands()] == ["R1"]
+    assert "1 remote stands" in s.summary()
+
+
 def test_views() -> None:
     s = _state()
     assert [f.flight_id for f in s.rotation("AP-BAA")] == ["PK300", "PK301"]

@@ -80,6 +80,7 @@ class _Booker:
             destination=destination,
             itinerary=tuple(f.flight_id for f in flights),
             special_assistance=rng.random() < config.assistance_share,
+            min_connection=config.min_connection,
         )
         self.count += 1
         for flight in flights:

@@ -69,3 +69,12 @@ def test_schedule_unchanged_by_passenger_settings() -> None:
 def test_pnr_codes_are_distinct_for_consecutive_numbers() -> None:
     codes = [pnr_for(i, 12345) for i in range(10_000)]
     assert len(set(codes)) == len(codes)
+
+
+def test_connections_meet_each_passengers_minimum() -> None:
+    day = generate_day(7, passengers=PassengerConfig(min_connection=75))
+    for p in day.passengers:
+        assert p.min_connection == 75
+        if p.is_connecting:
+            arrival, departure = (day.flight(i) for i in p.itinerary)
+            assert departure.sched_dep - arrival.sched_arr >= p.min_connection
