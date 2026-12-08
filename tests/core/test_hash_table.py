@@ -7,7 +7,7 @@ import pytest
 from hypothesis import given
 from hypothesis import strategies as st
 
-from aom.core.hash_table import HashTable
+from aom.core.hash_table import HashTable, hash_key
 
 
 @dataclass(frozen=True)
@@ -193,3 +193,32 @@ def test_operations_match_python_dict(
         assert len(table) == len(reference)
         for stored_key, stored_value in reference.items():
             assert table.get(stored_key) == stored_value
+
+
+def test_string_hash_is_base_31_and_repeatable() -> None:
+    assert hash_key("PK1") == (ord("P") * 31 + ord("K")) * 31 + ord("1")
+
+
+def test_contains_load_factor_and_chain_lengths() -> None:
+    table: HashTable[str, int] = HashTable()
+    for i in range(20):
+        table.put(f"PK{i}", i)
+    assert "PK3" in table and "XX" not in table
+    assert 0 < table.load_factor() <= 0.75
+    assert sum(table.chain_lengths()) == 20
+
+
+def test_tuple_keys_hash_the_same_on_every_run() -> None:
+    assert hash_key(("KHI", 5)) == hash_key(("KHI", 5))
+    assert hash_key(("KHI", 5)) == ((17 * 31 + hash_key("KHI")) * 31 + 5) & 0xFFFFFFFF
+
+
+def test_items_keys_values_visit_everything_once() -> None:
+    table: HashTable[str, int] = HashTable()
+    expected = {f"k{i}": i for i in range(100)}
+    for key, value in expected.items():
+        table.put(key, value)
+    assert dict(table.items()) == expected
+    assert sorted(table.keys()) == sorted(expected)
+    assert sorted(table.values()) == sorted(expected.values())
+    assert list(HashTable[str, int]().items()) == []

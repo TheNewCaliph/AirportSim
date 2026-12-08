@@ -15,7 +15,7 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from enum import Enum
 
-from aom.core.dynamic_array import DynamicArray
+from aom.core.linked_list import SinglyLinkedList
 
 MINUTES_PER_DAY = 1440
 
@@ -188,7 +188,7 @@ class Flight:
     est_arr: int = -1
     status: FlightStatus = FlightStatus.SCHEDULED
     gate_id: str | None = None
-    manifest: DynamicArray[str] = field(default_factory=DynamicArray)  # passenger PNRs
+    manifest: SinglyLinkedList[str] = field(default_factory=SinglyLinkedList)  # passenger PNRs
 
     def __post_init__(self) -> None:
         if self.sched_arr <= self.sched_dep:
