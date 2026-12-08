@@ -94,6 +94,35 @@ class AVLTree(Generic[K, V]):
         """Number of nodes on the longest root-to-leaf path (0 if empty). O(1)."""
         return _height(self._root)
 
+    def level_order(self, max_levels: int) -> DynamicArray[DynamicArray[K | None]]:
+        """Keys level by level from the root, None where a child is missing.
+
+        Used to draw the tree in the Inspector. Level ``d`` has ``2**d`` places,
+        so only the top ``max_levels`` levels are returned. O(2 ** max_levels).
+        """
+        levels: DynamicArray[DynamicArray[K | None]] = DynamicArray()
+        current: DynamicArray[_AVLNode[K, V] | None] = DynamicArray()
+        current.append(self._root)
+        for _ in range(max_levels):
+            row: DynamicArray[K | None] = DynamicArray()
+            nxt: DynamicArray[_AVLNode[K, V] | None] = DynamicArray()
+            any_node = False
+            for node in current:
+                if node is None:
+                    row.append(None)
+                    nxt.append(None)
+                    nxt.append(None)
+                else:
+                    any_node = True
+                    row.append(node.key)
+                    nxt.append(node.left)
+                    nxt.append(node.right)
+            if not any_node:
+                break
+            levels.append(row)
+            current = nxt
+        return levels
+
     # --------------------------------------------------------------- rotations
 
     @staticmethod
