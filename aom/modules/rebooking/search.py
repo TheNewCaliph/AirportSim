@@ -42,6 +42,8 @@ from collections.abc import Callable, Iterable, Iterator
 from dataclasses import dataclass, field
 
 from aom.core.heap import HeapEntry, MinHeap
+from aom.core.queues import Queue
+from aom.core.stack import Stack
 from aom.modules.rebooking.heuristics import Heuristic, haversine_heuristic
 from aom.modules.rebooking.network import RouteNetwork, ScheduledFlight, clock
 from aom.modules.rebooking.table import Table
@@ -274,11 +276,10 @@ def bfs(problem: RebookingProblem) -> SearchResult:
     visited = problem.new_visited()
     root = problem.initial_node()
     visited[problem.key(root)] = True
-    queue = [root]  # list with a head index; the front is queue[head]
-    head = 0
-    while head < len(queue):
-        node = queue[head]
-        head += 1
+    queue: Queue[Node] = Queue()  # our FIFO queue: the frontier, one leg at a time
+    queue.enqueue(root)
+    while not queue.is_empty():
+        node = queue.dequeue()
         stats.expanded += 1
         for flight in problem.moves(node):
             if visited[flight.flight_id]:
@@ -288,8 +289,8 @@ def bfs(problem: RebookingProblem) -> SearchResult:
             child = problem.child(node, flight)
             if problem.is_goal(child):
                 return problem.result("BFS", child, stats)
-            queue.append(child)
-            stats.max_frontier = max(stats.max_frontier, len(queue) - head)
+            queue.enqueue(child)
+            stats.max_frontier = max(stats.max_frontier, len(queue))
     return problem.result("BFS", None, stats)
 
 
@@ -307,12 +308,14 @@ def dfs(problem: RebookingProblem) -> SearchResult:
     visited = problem.new_visited()
     root = problem.initial_node()
     visited[problem.key(root)] = True
-    nodes = [root]  # the current path
-    moves = [problem.moves(root)]  # one lazy iterator of moves per node on the path
+    nodes: Stack[Node] = Stack()  # our stack: the current path
+    moves: Stack[Iterator[ScheduledFlight]] = Stack()  # one lazy iterator of moves per node
+    nodes.push(root)
+    moves.push(problem.moves(root))
     stats.expanded = 1
     stats.max_frontier = 1
-    while nodes:
-        flight = next(moves[-1], None)
+    while not nodes.is_empty():
+        flight = next(moves.peek(), None)
         if flight is None:  # this node is exhausted: back up one step
             nodes.pop()
             moves.pop()
@@ -321,13 +324,13 @@ def dfs(problem: RebookingProblem) -> SearchResult:
             continue
         visited[flight.flight_id] = True
         stats.generated += 1
-        child = problem.child(nodes[-1], flight)
+        child = problem.child(nodes.peek(), flight)
         if problem.is_goal(child):
             return problem.result("DFS", child, stats)
-        nodes.append(child)
-        moves.append(problem.moves(child))
+        nodes.push(child)
+        moves.push(problem.moves(child))
         stats.expanded += 1
-        stats.max_frontier = max(stats.max_frontier, len(nodes))
+        stats.max_frontier = max(stats.max_frontier, nodes.size())
     return problem.result("DFS", None, stats)
 
 
@@ -458,13 +461,15 @@ def _depth_limited(problem: RebookingProblem, limit: int, stats: SearchStats) ->
     root = problem.initial_node()
     on_path = [False] * len(problem.network.airports)
     on_path[root.airport] = True
-    nodes = [root]
-    moves = [problem.moves(root)]
+    nodes: Stack[Node] = Stack()  # our stack: the current path
+    moves: Stack[Iterator[ScheduledFlight]] = Stack()
+    nodes.push(root)
+    moves.push(problem.moves(root))
     stats.expanded += 1
     stats.max_frontier = max(stats.max_frontier, 1)
-    while nodes:
-        node = nodes[-1]
-        flight = next(moves[-1], None)
+    while not nodes.is_empty():
+        node = nodes.peek()
+        flight = next(moves.peek(), None)
         if flight is None:  # out of options here: step back
             on_path[node.airport] = False
             nodes.pop()
@@ -479,10 +484,10 @@ def _depth_limited(problem: RebookingProblem, limit: int, stats: SearchStats) ->
         if child.legs >= limit:  # too deep to go on, but siblings may still fit
             continue
         on_path[child.airport] = True
-        nodes.append(child)
-        moves.append(problem.moves(child))
+        nodes.push(child)
+        moves.push(problem.moves(child))
         stats.expanded += 1
-        stats.max_frontier = max(stats.max_frontier, len(nodes))
+        stats.max_frontier = max(stats.max_frontier, nodes.size())
     return None
 
 

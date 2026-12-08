@@ -7,15 +7,6 @@ import random
 from pathlib import Path
 
 import pytest
-from aom.modules.rebooking.service import (
-    PaxRebooked,
-    PaxWaitlisted,
-    RebookingService,
-    RouteCache,
-    SeatLedger,
-    StrandedPassenger,
-    join_home_departures,
-)
 
 from aom.modules.rebooking.network import (
     MINUTES_PER_DAY,
@@ -26,6 +17,15 @@ from aom.modules.rebooking.network import (
     ScheduledFlight,
     generate_network,
     great_circle_km,
+)
+from aom.modules.rebooking.service import (
+    PaxRebooked,
+    PaxWaitlisted,
+    RebookingService,
+    RouteCache,
+    SeatLedger,
+    StrandedPassenger,
+    join_home_departures,
 )
 
 # (number, origin, dest, departure, arrival, seats free)
