@@ -95,3 +95,14 @@ def test_tuple_keys_allow_shared_minutes() -> None:
     for minute, fid in [(900, "PK301"), (900, "EK601"), (840, "PA210")]:
         t.insert((minute, fid), fid)
     assert list(t.values()) == ["PA210", "EK601", "PK301"]
+
+
+def test_level_order_shows_the_tree_shape() -> None:
+    tree: AVLTree[int, str] = AVLTree()
+    for key in range(1, 8):  # balanced: 4 at the root, then 2 6, then 1 3 5 7
+        tree.insert(key, str(key))
+    levels = [list(row) for row in tree.level_order(4)]
+    assert levels == [[4], [2, 6], [1, 3, 5, 7]]
+    tree.delete(7)
+    assert list(tree.level_order(4)[2]) == [1, 3, 5, None]
+    assert len(AVLTree[int, str]().level_order(3)) == 0
